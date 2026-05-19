@@ -4,95 +4,6 @@ $GEMINI_KEYS = @(
     "AIzaSyBBfIRadlhUJv9RnzmzwZac4FCfs6zLTTo"
 )
 
-# Path to the local exhausted keys cache
-$CacheFile = Join-Path $PSScriptRoot ".gemini_cache.json"
-
-# --- Cache handling functions ---
-
-function Get-ExhaustedCache {
-    if (Test-Path $CacheFile) {
-        try {
-            $content = Get-Content $CacheFile -Raw -ErrorAction SilentlyContinue
-            if ($content) {
-                return ConvertFrom-Json $content
-            }
-        } catch {}
-    }
-    return [pscustomobject]@{}
-}
-
-function Save-ExhaustedCache ($cache) {
-    try {
-        $cache | ConvertTo-Json | Set-Content $CacheFile -Force
-    } catch {}
-}
-
-function Add-KeyToExhaustedCache ($key) {
-    $cache = Get-ExhaustedCache
-    $masked = $key.Substring(0, 15)
-    if ($cache.PSObject.Properties[$masked]) {
-        $cache.$masked = (Get-Date).ToString("o")
-    } else {
-        $cache | Add-Member -MemberType NoteProperty -Name $masked -Value ((Get-Date).ToString("o"))
-    }
-    Save-ExhaustedCache $cache
-}
-
-function Is-KeyExhaustedInCache ($key) {
-    $cache = Get-ExhaustedCache
-    $masked = $key.Substring(0, 15)
-    if ($cache.PSObject.Properties[$masked]) {
-        $timestampStr = $cache.$masked
-        if ($timestampStr -as [datetime]) {
-            $timestamp = [datetime]$timestampStr
-            if (((Get-Date) - $timestamp).TotalHours -lt 12) {
-                return $true
-            }
-        }
-    }
-    return $false
-}
-
-# --- Validation function (using a minimal generateContent request) ---
-
-function Test-GeminiKeyValidity ($key) {
-    if (Is-KeyExhaustedInCache $key) {
-        return "Exhausted"
-    }
-
-    # We perform a minimal generateContent request to check actual generation quota
-    $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=$key"
-    $body = @{
-        contents = @(
-            @{
-                parts = @(
-                    @{ text = "ping" }
-                )
-            }
-        )
-    } | ConvertTo-Json -Depth 5
-
-    try {
-        $response = Invoke-RestMethod -Uri $url -Method Post -Body $body -ContentType "application/json" -TimeoutSec 5 -ErrorAction Stop
-        return "Active"
-    } catch {
-        if ($_.Exception -and $_.Exception.Response) {
-            $status = [int]$_.Exception.Response.StatusCode
-        } else {
-            $status = 0
-        }
-
-        if ($status -eq 400 -or $status -eq 403) {
-            return "Invalid"
-        } elseif ($status -eq 429) {
-            Add-KeyToExhaustedCache $key
-            return "Exhausted"
-        } else {
-            return "Unknown"
-        }
-    }
-}
-
 # --- GINGERDEUS LOGO ---
 $logo = @'
        _                          _                
@@ -114,60 +25,15 @@ if ($GEMINI_KEYS.Count -eq 0) {
     exit
 }
 
-# 1. Background validation of all keys
-Write-Host "[INFO] Checking key status..." -ForegroundColor DarkGray
-$keyStatuses = @()
-$defaultIndex = 0
-$foundDefault = $false
-
+# Print keys list and prompt for index
+Write-Host "Available Gemini keys:" -ForegroundColor Cyan
 for ($i = 0; $i -lt $GEMINI_KEYS.Count; $i++) {
     $key = $GEMINI_KEYS[$i]
     $maskedKey = $key.Substring(0, 10) + "..."
-    $status = Test-GeminiKeyValidity $key
-
-    $statusText = ""
-    $color = "Gray"
-
-    if ($status -eq "Active") {
-        $statusText = "[+] Active"
-        $color = "Green"
-        if (-not $foundDefault) {
-            $defaultIndex = $i
-            $foundDefault = $true
-        }
-    } elseif ($status -eq "Exhausted") {
-        $statusText = "[-] Exhausted (Local Cache)"
-        $color = "Yellow"
-    } elseif ($status -eq "Invalid") {
-        $statusText = "[x] Invalid Key"
-        $color = "Red"
-    } else {
-        $statusText = "[?] Unknown (Network Error)"
-        $color = "DarkGray"
-        if (-not $foundDefault) {
-            $defaultIndex = $i
-            $foundDefault = $true
-        }
-    }
-
-    $keyStatuses += [pscustomobject]@{
-        Index = $i
-        Masked = $maskedKey
-        StatusText = $statusText
-        Color = $color
-        Status = $status
-    }
+    Write-Host "  $($i + 1). Key #$($i + 1) ($maskedKey)"
 }
 
-Write-Host ""
-
-# Print keys list and prompt for index
-Write-Host "Available Gemini keys:" -ForegroundColor Cyan
-foreach ($k in $keyStatuses) {
-    Write-Host -NoNewline "  $($k.Index + 1). Key #$($k.Index + 1) ($($k.Masked)) - "
-    Write-Host $k.StatusText -ForegroundColor $k.Color
-}
-
+$defaultIndex = 0
 $defaultDisplay = $defaultIndex + 1
 $choice = Read-Host "`nWhich key to use? Enter number (1-$($GEMINI_KEYS.Count)) [default $defaultDisplay]"
 
@@ -239,10 +105,7 @@ while ($index -lt $GEMINI_KEYS.Count) {
     if ($exitCode -eq 0) {
         break
     } else {
-        Write-Host "`n[WARNING] Key #$($index + 1) failed. Quota might be exhausted." -ForegroundColor Yellow
-        
-        # Save failed key to local cache
-        Add-KeyToExhaustedCache $currentKey
+        Write-Host "`n[WARNING] Key #$($index + 1) failed." -ForegroundColor Yellow
         
         $index++
         if ($index -lt $GEMINI_KEYS.Count) {
