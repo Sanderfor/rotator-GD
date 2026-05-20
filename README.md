@@ -27,4 +27,4 @@
 Для работы скрипта требуется файл `config.json` в той же папке. В репозитории подготовлен шаблон `config.example.json`.
 
 ### Шаг 1. Создание config.json
-Скопируйте файл `config.example.json` и переименуйте его в `config.json`:
+Скопируйте файл `config.example.json` и переименуйте его в `config.json`. Это можно сделать командой в PowerShell:
