@@ -1,0 +1,30 @@
+{
+    "api_keys": [
+        "YOUR_KEY_HERE",
+        "YOUR_KEY_HERE",
+        "YOUR_KEY_HERE"
+    ],
+    "models": [
+        {
+            "display_name": "gemini-3.5-flash",
+            "model_id": "gemini/gemini-3.5-flash",
+            "is_default": true
+        },
+        {
+            "display_name": "gemini-3-flash-preview",
+            "model_id": "gemini/gemini-3-flash-preview",
+            "is_default": false
+        },
+        {
+            "display_name": "gemini-2.5-flash-preview",
+            "model_id": "gemini/gemini-2.5-flash-preview",
+            "is_default": false
+        }
+    ],
+    "weak_model": "gemini/gemini-3.1-flash-lite-preview",
+    "base_aider_args": [
+        "--no-show-model-warnings",
+        "--yes-always",
+        "--restore-chat-history"
+    ]
+}
